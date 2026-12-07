@@ -57,6 +57,9 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:18px}
 .set-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .set-row .field{flex:1}
 .set-row label{display:flex;align-items:center;gap:8px;font-size:14px}
+.dot{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--line);display:inline-block}
+.dot.part{background:var(--warn);border-color:var(--warn)}
+.dot.full{background:var(--accent);border-color:var(--accent)}
 
 /* Library View */
 .lib-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-top:1px solid var(--line);cursor:pointer}
@@ -134,6 +137,9 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:18px}
         <option value="180">180 sec</option>
       </select></label>
     <label><input type="checkbox" id="autorest" style="width:18px;height:18px" onchange="setSetting('autoRest',this.checked)"> Auto-start rest on check</label>
+  </div>
+  <div class="set-row">
+    <label><input type="checkbox" id="wakelock" style="width:18px;height:18px" onchange="setSetting('wakeLock',this.checked)"> Keep screen on while training</label>
   </div>
   <p class="small">Checkmarks and weights are saved on this device. Finishing the week archives your log into Progress and starts fresh.</p>
   <div class="actions">

@@ -4,6 +4,17 @@
 const KEY = "gymTrackerV2", OLD_KEY = "athleticGymTrackerV1";
 const BODYWEIGHT = new Set(["Plank", "Dead bug", "Rowing intervals"]);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* suggested rest (sec) per lift — heavier compounds get more */
+const REST = {
+  "Goblet squat": 120, "Dumbbell bench press": 120, "Seated cable row": 90,
+  "Dumbbell Romanian deadlift": 120, "Plank": 60, "Farmer's carry": 90,
+  "Leg press": 120, "Dumbbell shoulder press": 90, "Lat pulldown": 90,
+  "Reverse lunge": 90, "Hip thrust": 120, "Pallof press": 60,
+  "Dumbbell step-up": 90, "Incline dumbbell press": 120, "Chest-supported row": 90,
+  "Lateral raise": 60, "Dead bug": 60, "Rowing intervals": 60
+};
+const parseReps = s => (String(s ?? "").match(/\d+(\.\d+)?/g) || []).map(Number);
+const fmtMin = ms => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m` : `${m} min`; };
 
 /* ---------- state ---------- */
 function mondayOf(d) {
@@ -32,7 +43,8 @@ const save = () => localStorage.setItem(KEY, JSON.stringify(state));
 
 const k = (d, i) => d + "-" + i;
 const nameAt = (d, i) => plans[d].items[i][0];
-const allWeeks = () => [...state.history, { start: state.week.start, data: state.week.data }];
+const allWeeks = () => [...state.history, { start: state.week.start, data: state.week.data, meta: state.week.meta }];
+const meta = () => state.week.meta || (state.week.meta = { dates: {}, sessions: {} });
 
 /* all logged entries for an exercise name, oldest → newest */
 function entriesFor(name) {
@@ -50,8 +62,22 @@ function entriesFor(name) {
 function statsFor(name) {
   const e = entriesFor(name);
   const weights = e.map(x => x.weight).filter(w => w != null);
-  return { last: e[e.length - 1] || null, best: weights.length ? Math.max(...weights) : null, count: e.length };
+  let e1 = 0;
+  e.forEach(x => {
+    const r = parseReps(x.notes), m = r.length ? Math.max(...r) : 0;
+    if (x.weight && m) e1 = Math.max(e1, x.weight * (1 + m / 30));
+  });
+  return { last: e[e.length - 1] || null, best: weights.length ? Math.max(...weights) : null, count: e.length, e1rm: e1 ? Math.round(e1 * 2) / 2 : null };
 }
+function weekVolume(w) {
+  let v = 0;
+  plans.forEach((day, d) => day.items.forEach((_, i) => {
+    const x = w.data[k(d, i)]; if (!x) return;
+    v += (parseFloat(x.weight) || 0) * parseReps(x.notes).reduce((a, b) => a + b, 0);
+  }));
+  return Math.round(v);
+}
+function dayDone(d, w = state.week) { return plans[d].items.every((_, i) => w.data[k(d, i)]?.done); }
 /* simple progression: if last session hit target at weight w, suggest w + step */
 function suggestion(name) {
   const s = statsFor(name);
@@ -87,8 +113,15 @@ function render() {
 
 function renderDay(dayIdx) {
   const p = plans[dayIdx];
+  const sess = state.week.meta?.sessions?.[dayIdx];
+  const sessLine = sess?.s
+    ? (sess.e
+      ? `<span class="tag pri">Done in ${fmtMin(sess.e - sess.s)}</span>`
+      : `<span class="tag">Session running · ${fmtMin(Date.now() - sess.s)}</span>`)
+    : "";
   let out = `<div class="card"><h2>${p.title}</h2><div class="muted">${p.focus}</div>
-    <div class="small" style="margin-top:8px">Warm up 5–7 min. Start light, move with control, stop on sharp pain.</div>`;
+    <div class="small" style="margin-top:8px">Warm up 5–7 min. Start light, move with control, stop on sharp pain.</div>
+    ${sessLine ? `<div class="tag-row" style="margin-top:8px">${sessLine}</div>` : ""}`;
   p.items.forEach((it, i) => {
     const key = k(dayIdx, i), v = state.week.data[key] || {};
     const s = statsFor(it[0]), sug = suggestion(it[0]);
@@ -99,10 +132,12 @@ function renderDay(dayIdx) {
         (s.best != null ? ` · PR: <b class="pr">${s.best} kg</b>` : "") +
         (sug ? ` · Try: <b>${sug} kg</b>` : "") + `</div>`;
     }
+    const rest = REST[it[0]] ?? state.settings.rest;
     out += `<div class="exercise">
       <div class="exhead">
         <input type="checkbox" data-check="${key}" ${v.done ? "checked" : ""}>
         <label>${esc(it[0])}<span class="muted" style="font-weight:400"> · ${esc(it[1])}</span></label>
+        <button class="how-btn" data-rest="${rest}" title="Start ${rest}s rest timer">${rest}s</button>
         <button class="how-btn" data-guide="${esc(it[0])}">How-to</button>
       </div>${hint}
       <div class="fields">
@@ -156,6 +191,7 @@ function renderProgress() {
   const fullWeeks = hist.filter(w => weekDone(w) === total).length;
   let streak = 0;
   for (let i = hist.length - 1; i >= 0; i--) { if (weekDone(hist[i]) === total) streak++; else break; }
+  const curVol = weekVolume(state.week), lastVol = hist.length ? weekVolume(hist[hist.length - 1]) : 0;
 
   let out = `<div class="card"><h2>Progress</h2>
     <div class="stat-grid">
@@ -163,17 +199,23 @@ function renderProgress() {
       <div class="stat"><b>${hist.length}</b><span>weeks logged</span></div>
       <div class="stat"><b>${fullWeeks}</b><span>perfect weeks</span></div>
       <div class="stat"><b>${streak}</b><span>week streak</span></div>
+      <div class="stat"><b>${curVol || "—"}</b><span>kg volume this week</span></div>
+      <div class="stat"><b>${lastVol || "—"}</b><span>kg volume last week</span></div>
     </div>`;
 
-  if (hist.length) {
-    out += `<h3>Weekly completion</h3><div class="wk-list">` +
-      [...hist].reverse().map(w => {
-        const d = weekDone(w);
-        return `<div class="wk-row"><span>${nice(w.start)}</span>
-          <div class="progress" style="flex:1;margin:0"><div class="bar" style="width:${d / total * 100}%"></div></div>
-          <span class="muted">${d}/${total}</span></div>`;
-      }).join("") + `</div>`;
-  }
+  const weeks = allWeeks().slice(-8);
+  out += `<h3>Training log</h3><div class="wk-list">` + [...weeks].reverse().map(w => {
+    const dots = [0, 1, 2].map(d => {
+      const touched = w.meta?.dates?.[d] || plans[d].items.some((_, i) => w.data[k(d, i)]?.done);
+      const cls = dayDone(d, w) ? "full" : touched ? "part" : "";
+      return `<span class="dot ${cls}" title="${["Mon", "Wed", "Fri"][d]}"></span>`;
+    }).join("");
+    const vol = weekVolume(w);
+    return `<div class="wk-row"><span style="min-width:58px">${nice(w.start)}</span>
+      <span style="display:flex;gap:6px;align-items:center">${dots}</span>
+      <span class="muted" style="flex:1;text-align:right">${weekDone(w)}/${total} done${vol ? ` · ${vol} kg` : ""}</span></div>`;
+  }).join("") + `</div>
+  <div class="small" style="margin-top:2px">A / B / C dots fill as you train — solid = day complete.</div>`;
 
   out += `<h3>Lifts over time</h3>`;
   Object.keys(guides).forEach(name => {
@@ -181,12 +223,25 @@ function renderProgress() {
     if (!s.count) return;
     const weights = e.map(x => x.weight).filter(w => w != null);
     out += `<div class="prog-row"><div style="flex:1"><strong>${esc(name)}</strong>
-      <div class="small">${s.best != null ? `PR ${s.best} kg · ` : ""}${s.count} session${s.count > 1 ? "s" : ""} logged</div></div>
+      <div class="small">${s.best != null ? `PR ${s.best} kg · ` : ""}${s.e1rm ? `e1RM ~${s.e1rm} kg · ` : ""}${s.count} session${s.count > 1 ? "s" : ""} logged</div></div>
       ${BODYWEIGHT.has(name) ? `<span class="muted">bodyweight</span>` : sparkline(weights)}</div>`;
   });
   if (!Object.keys(guides).some(n => statsFor(n).count))
     out += `<p class="muted">Log weights during the week and they'll chart here.</p>`;
+
+  const bw = state.bw || [];
+  out += `<h3>Body weight</h3>
+    <div class="wk-row"><input type="number" id="bw" min="0" step="0.1" inputmode="decimal" placeholder="kg" style="width:90px">
+    <button class="how-btn" onclick="logBW()">Log today</button>
+    <span style="flex:1;text-align:right">${bw.length ? sparkline(bw.slice(-20).map(x => x.w)) : `<span class="muted">No entries yet</span>`}</span></div>
+    ${bw.length ? `<div class="small">Latest: <b>${bw[bw.length - 1].w} kg</b> · ${bw.length} entries</div>` : ""}`;
   return out + `</div>`;
+}
+function logBW() {
+  const el = document.getElementById("bw"), w = parseFloat(el?.value);
+  if (!w) return;
+  (state.bw = state.bw || []).push({ d: iso(new Date()), w });
+  save(); render();
 }
 
 /* ---------- exercise guide modal ---------- */
@@ -216,15 +271,28 @@ function closeGuide() {
 
 /* ---------- event delegation ---------- */
 document.addEventListener("click", e => {
+  wake();
+  const r = e.target.closest("[data-rest]");
+  if (r) { startTimer(+r.dataset.rest); return; }
   const g = e.target.closest("[data-guide]");
   if (g) openGuide(g.dataset.guide);
 });
 document.addEventListener("change", e => {
   const c = e.target.closest("[data-check]");
   if (c) {
+    const [d, i] = c.dataset.check.split("-").map(Number);
     state.week.data[c.dataset.check] = { ...(state.week.data[c.dataset.check] || {}), done: c.checked };
+    const m = meta();
+    if (c.checked) {
+      if (!m.dates[d]) m.dates[d] = iso(new Date());
+      if (!m.sessions[d]) m.sessions[d] = { s: Date.now() };
+      if (dayDone(d) && !m.sessions[d].e) {
+        m.sessions[d].e = Date.now();
+        if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+      }
+    } else if (m.sessions[d]) delete m.sessions[d].e;
     save(); render();
-    if (c.checked && state.settings.autoRest) startTimer(state.settings.rest);
+    if (c.checked && state.settings.autoRest) startTimer(REST[nameAt(d, i)] ?? state.settings.rest);
     return;
   }
   const f = e.target.closest("[data-field]");
@@ -276,11 +344,23 @@ function importJSON(file) {
 function finishWeek() {
   const { done, total } = weekTotals();
   if (done && !confirm(`Archive this week (${done}/${total} done) and start a fresh week?`)) return;
-  if (done) state.history.push({ start: state.week.start, end: iso(new Date()), data: state.week.data });
-  state.week = { start: iso(new Date()), data: {} };
+  if (done) state.history.push({ start: state.week.start, end: iso(new Date()), data: state.week.data, meta: state.week.meta });
+  state.week = { start: iso(new Date()), data: {}, meta: { dates: {}, sessions: {} } };
   save(); render();
 }
-function setSetting(f, v) { state.settings[f] = f === "rest" ? +v : !!v; save(); }
+function setSetting(f, v) {
+  state.settings[f] = f === "rest" ? +v : !!v;
+  if (f === "wakeLock" && !v && wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+  save();
+}
+
+/* ---------- screen wake lock ---------- */
+let wakeLock = null;
+async function wake() {
+  if (state.settings.wakeLock === false || !navigator.wakeLock) return;
+  try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
 
 /* ---------- rest timer ---------- */
 let tInt = null, endAt = 0, pausedLeft = 0;
@@ -335,6 +415,7 @@ function alarm() {
 /* ---------- init ---------- */
 document.getElementById("rest-sel").value = String(state.settings.rest);
 document.getElementById("autorest").checked = !!state.settings.autoRest;
+document.getElementById("wakelock").checked = state.settings.wakeLock !== false;
 resetTimer();
 render();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))

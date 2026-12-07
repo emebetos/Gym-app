@@ -149,7 +149,7 @@ function startPoser(container, map) {
   poser = { t: 0, dir: 1, playing: pa !== pb, speed: 1, last: 0, svg: container.firstChild, a, b, la, lb };
   const svg = poser.svg;
   function frame(ts) {
-    if (!poser) return;
+    if (!poser || !document.body.contains(poser.svg)) { stopPoser(); return; }
     const dt = poser.last ? (ts - poser.last) / 1000 : 0;
     poser.last = ts;
     if (poser.playing) {

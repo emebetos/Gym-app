@@ -63,6 +63,37 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:18px}
 .poser-ctl{display:flex;align-items:center;gap:10px;margin-top:8px}
 #pose-scrub{flex:1;accent-color:var(--accent);height:28px}
 .add-ex{width:100%;margin-top:14px;border-style:dashed;color:var(--accent);font-weight:650}
+.warn{color:var(--warn)}
+.dim{opacity:.7}
+/* set-by-set editor */
+.sets{margin:10px 0 0 32px;display:flex;flex-direction:column;gap:6px}
+.set-row2{display:flex;align-items:center;gap:8px}
+.setn{width:20px;font-size:12px;color:var(--muted);text-align:right}
+.set-row2 input{width:64px;flex:0 0 64px;padding:7px 8px}
+.set-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.setchip{font-size:12px;padding:5px 10px;border-radius:99px;background:var(--panel2);border:1px solid var(--line)}
+.setchip i{color:var(--warn);font-style:normal;font-size:10px}
+.how-btn.rpe{min-width:44px}
+.how-btn.rpe.hot{border-color:var(--warn);color:var(--warn)}
+.exnote{margin-top:8px}
+textarea.daynote{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 10px;color:white;font:inherit;margin-top:14px;min-height:56px;resize:vertical}
+/* calendar */
+.cal{display:flex;gap:7px;margin:6px 0}
+.calwk{display:flex;flex-direction:column;gap:7px}
+.cald{width:14px;height:14px;border-radius:4px;background:#1b2940}
+.cald.on{background:var(--accent)}
+.cald.today{outline:1.5px solid var(--warn)}
+/* workout mode */
+.wo .wo-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.wo-sets{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.wo-log{display:flex;gap:8px}
+.wo-log input{flex:1}
+.wo-log .primary{flex:1.4}
+/* pulse next exercise after rest ends */
+.pulse{animation:pulse 1s 3}
+@keyframes pulse{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 3px var(--accent)}}
+/* OLED */
+body.oled{--bg:#000;--panel:#0a0e14;--panel2:#05080d;--line:#1c2735}
 
 /* Library View */
 .lib-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-top:1px solid var(--line);cursor:pointer}
@@ -143,6 +174,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:18px}
   </div>
   <div class="set-row">
     <label><input type="checkbox" id="wakelock" style="width:18px;height:18px" onchange="setSetting('wakeLock',this.checked)"> Keep screen on while training</label>
+    <label><input type="checkbox" id="oled" style="width:18px;height:18px" onchange="setSetting('oled',this.checked)"> OLED black</label>
   </div>
   <p class="small">Checkmarks and weights are saved on this device. Finishing the week archives your log into Progress and starts fresh.</p>
   <div class="actions">

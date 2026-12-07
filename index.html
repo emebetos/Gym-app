@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<link rel="manifest" href="manifest.webmanifest">
+<title>My Gym Tracker</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#151f30;--muted:#9aabc2;--line:#2a3850;--accent:#71d6a2}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f7fb;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom))}
+header{padding:22px 2px 12px}h1{font-size:27px;margin:0 0 6px}.sub{color:var(--muted);font-size:14px}
+nav{display:flex;gap:8px;margin:14px 0;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2}
+button{border:1px solid var(--line);background:var(--panel);color:#f4f7fb;border-radius:12px;padding:11px 13px;font:inherit}
+nav button{flex:1;font-weight:650}nav button.active,.primary{background:var(--accent);color:#092015;border-color:var(--accent)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:15px;margin:12px 0}
+h2{font-size:19px;margin:0 0 5px}.muted{color:var(--muted);font-size:13px}
+.progress{height:8px;background:#29364a;border-radius:99px;overflow:hidden;margin:12px 0}.bar{height:100%;background:var(--accent);width:0}
+.exercise{border-top:1px solid var(--line);padding:13px 0}.exercise:first-of-type{border:0}
+.exhead{display:flex;align-items:center;gap:10px}.exhead label{font-weight:650;flex:1}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 0 32px}
+input[type=number],input[type=text]{width:100%;background:#0d1726;border:1px solid var(--line);border-radius:9px;padding:9px;color:white;font:inherit}
+.field span{display:block;color:var(--muted);font-size:11px;margin-bottom:4px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1}
+.timer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#clock{font-size:28px;font-weight:750;font-variant-numeric:tabular-nums}
+.small{font-size:12px;color:var(--muted);line-height:1.5}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:18px}
+</style>
+</head>
+<body>
+<header><h1>My Gym Tracker</h1><div class="sub">3-day full-body plan · Athletic development</div></header>
+<div class="card">
+ <div style="display:flex;justify-content:space-between;gap:10px"><strong>Weekly progress</strong><strong id="count">0 / 19</strong></div>
+ <div class="progress"><div class="bar" id="bar"></div></div>
+ <div class="muted" id="pct">0% complete this week</div>
+</div>
+<nav>
+ <button class="active" data-day="0">Mon · A</button><button data-day="1">Wed · B</button><button data-day="2">Fri · C</button>
+</nav>
+<main id="workout"></main>
+<section class="card">
+ <h2>Rest timer</h2><div class="timer"><div><div id="clock">01:30</div><div class="muted">Tap a rest time to start</div></div>
+ <div class="actions"><button onclick="startTimer(60)">60 sec</button><button onclick="startTimer(90)">90 sec</button><button onclick="startTimer(120)">120 sec</button></div></div>
+ <div class="actions" style="margin-top:10px"><button onclick="pauseTimer()">Pause</button><button onclick="resetTimer()">Reset</button></div>
+</section>
+<section class="card">
+ <h2>Weekly reset</h2><p class="small">Your exercise checkmarks and logged weights are saved on this device. Reset at the start of a new training week; your previous week's log will be cleared.</p>
+ <button class="primary" style="width:100%" onclick="resetWeek()">Reset this week's checklist</button>
+</section>
+<footer>Use controlled reps and pain-free range of motion. Increase weight only when all prescribed reps feel technically solid.</footer>
+<script>
+const plans=[
+ {title:"Monday · Foundation",focus:"Build movement basics and balanced strength",items:[
+ ["Goblet squat","3 × 10"],["Dumbbell bench press","3 × 10"],["Seated cable row","3 × 12"],["Dumbbell Romanian deadlift","2 × 10"],["Plank","3 × 20–30 sec"],["Farmer's carry","2 × 30 sec"]]},
+ {title:"Wednesday · Strength",focus:"Develop strength, stability and control",items:[
+ ["Leg press","3 × 10"],["Dumbbell shoulder press","3 × 10"],["Lat pulldown","3 × 10"],["Reverse lunge","2 × 10 each leg"],["Hip thrust","2 × 12"],["Pallof press","2 × 12 each side"]]},
+ {title:"Friday · Athletic",focus:"Build coordination, muscular endurance and conditioning",items:[
+ ["Dumbbell step-up","2 × 10 each leg"],["Incline dumbbell press","3 × 10"],["Chest-supported row","3 × 10"],["Dumbbell Romanian deadlift","2 × 10"],["Lateral raise","2 × 12"],["Dead bug","2 × 10 each side"],["Rowing intervals","6–8 min · 30 sec moderate / 30 sec easy"]]}
+];
+let current=0, timer=null, remaining=90;
+const key="athleticGymTrackerV1";
+let state=JSON.parse(localStorage.getItem(key)||"{}");
+function save(){localStorage.setItem(key,JSON.stringify(state));render()}
+function render(){
+ document.querySelectorAll("nav button").forEach((b,i)=>b.classList.toggle("active",i===current));
+ const p=plans[current];let done=0,total=0;
+ plans.forEach((day,d)=>day.items.forEach((it,i)=>{total++;if(state[d+"-"+i]?.done)done++}));
+ document.getElementById("count").textContent=`${done} / ${total}`;
+ document.getElementById("pct").textContent=`${Math.round(done/total*100)}% complete this week`;
+ document.getElementById("bar").style.width=(done/total*100)+"%";
+ let out=`<div class="card"><h2>${p.title}</h2><div class="muted">${p.focus}</div><div class="small" style="margin-top:8px">Warm up for 5–7 minutes. Start light, move with control and stop if you feel sharp pain.</div>`;
+ p.items.forEach((it,i)=>{let k=current+"-"+i,v=state[k]||{};out+=`<div class="exercise"><div class="exhead"><input type="checkbox" ${v.done?"checked":""} onchange="setDone('${k}',this.checked)"><label>${it[0]}</label><span class="muted">${it[1]}</span></div><div class="fields"><div class="field"><span>Weight used (kg)</span><input type="number" min="0" step="0.5" placeholder="e.g. 10" value="${v.weight||""}" onchange="setField('${k}','weight',this.value)"></div><div class="field"><span>Reps completed / notes</span><input type="text" placeholder="e.g. 10, 10, 9" value="${v.notes||""}" onchange="setField('${k}','notes',this.value)"></div></div></div>`});
+ out+="</div>";document.getElementById("workout").innerHTML=out;
+}
+function setDone(k,v){state[k]={...(state[k]||{}),done:v};save()}
+function setField(k,f,v){state[k]={...(state[k]||{}),[f]:v};localStorage.setItem(key,JSON.stringify(state))}
+function resetWeek(){if(confirm("Clear this week's checkmarks and exercise logs on this device?")){state={};save()}}
+document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>{current=Number(b.dataset.day);render()}));
+function showTime(){let m=Math.floor(remaining/60),s=remaining%60;document.getElementById("clock").textContent=String(m).padStart(2,"0")+":"+String(s).padStart(2,"0")}
+function startTimer(s){clearInterval(timer);remaining=s;showTime();timer=setInterval(()=>{remaining--;showTime();if(remaining<=0){clearInterval(timer);timer=null;if(navigator.vibrate)navigator.vibrate([250,100,250]);}},1000)}
+function pauseTimer(){clearInterval(timer);timer=null}
+function resetTimer(){pauseTimer();remaining=90;showTime()}
+if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("./sw.js").catch(()=>{});
+render();showTime();
+</script>
+</body></html>

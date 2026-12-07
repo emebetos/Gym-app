@@ -1,7 +1,9 @@
-const CACHE = 'gym-tracker-v2';
+const CACHE = 'gym-tracker-v3';
 const ASSETS = [
   './',
   './index.html',
+  './guides.js',
+  './app.js',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png'

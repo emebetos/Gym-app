@@ -47,6 +47,33 @@ function load() {
 let state = load();
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
 
+/* program switching — plans is the live array; history entries store which plan they used */
+const plansBase = plans.map(d => ({ ...d, items: d.items.map(i => [...i]) }));
+let loadedProgram = "full";
+function planFor(w) { return w.plan === "str" && typeof plansAlt !== "undefined" ? plansAlt : plansBase; }
+function applyProgram() {
+  const want = state.settings.program || "full";
+  if (loadedProgram === want) return;
+  const src = want === "str" && typeof plansAlt !== "undefined" ? plansAlt : plansBase;
+  plans.splice(0, plans.length, ...src.map(d => ({ ...d, items: d.items.map(i => [...i]) })));
+  loadedProgram = want;
+}
+function switchProgram(v) {
+  const { done } = weekTotals();
+  if (done && !confirm("Switch program? This archives the current week and starts fresh under the new plan.")) { render(); return; }
+  if (done) state.history.push({ start: state.week.start, end: iso(new Date()), data: state.week.data, meta: state.week.meta, extra: state.week.extra, dayNotes: state.week.dayNotes, links: state.week.links, plan: state.week.plan });
+  state.settings.program = v;
+  applyProgram();
+  state.week = { start: iso(new Date()), data: {}, meta: { dates: {}, sessions: {} }, extra: {}, dayNotes: {}, links: {}, plan: v };
+  save(); render();
+}
+function toast(msg) {
+  let t = document.getElementById("toast");
+  if (!t) { t = document.createElement("div"); t.id = "toast"; t.className = "toast"; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
 const k = (d, i) => d + "-" + i;
 const nameAt = (d, i) => plans[d].items[i][0];
 function nameFor(key) {
@@ -63,7 +90,7 @@ function targetFor(key) {
   const [d, i] = key.split("-").map(Number);
   return plans[d]?.items[i]?.[1] || "";
 }
-const allWeeks = () => [...state.history, { start: state.week.start, data: state.week.data, meta: state.week.meta, extra: state.week.extra }];
+const allWeeks = () => [...state.history, { start: state.week.start, data: state.week.data, meta: state.week.meta, extra: state.week.extra, plan: state.week.plan || loadedProgram }];
 const meta = () => state.week.meta || (state.week.meta = { dates: {}, sessions: {} });
 const extras = () => state.week.extra || (state.week.extra = {});
 
@@ -77,7 +104,7 @@ function entriesFor(name) {
     out.push({ week: w.start, weight: Math.max(parseFloat(v.weight) || 0, setBest || 0) || null, notes: v.notes || "", done: !!v.done, sets });
   };
   allWeeks().forEach(w => {
-    plans.forEach((day, d) => day.items.forEach((it, i) => { if (it[0] === name) push(w.data[k(d, i)], w); }));
+    planFor(w).forEach((day, d) => day.items.forEach((it, i) => { if (it[0] === name) push(w.data[k(d, i)], w); }));
     Object.values(w.extra || {}).forEach(list => list.forEach(x => { if (x.name === name) push(w.data["x" + x.id], w); }));
   });
   return out;
@@ -101,12 +128,34 @@ function weekVolume(w) {
     if (x.sets?.length) { x.sets.forEach(s => { v += (+s.w || 0) * (+s.r || 0); }); return; }
     v += (parseFloat(x.weight) || 0) * parseReps(x.notes).reduce((a, b) => a + b, 0);
   };
-  plans.forEach((day, d) => day.items.forEach((_, i) => acc(w.data[k(d, i)])));
+  planFor(w).forEach((day, d) => day.items.forEach((_, i) => acc(w.data[k(d, i)])));
   Object.values(w.extra || {}).forEach(list => list.forEach(x => acc(w.data["x" + x.id])));
   return Math.round(v);
 }
+/* muscle-group coverage for the current week (count of logged sets) */
+function muscleCoverage() {
+  const grp = { Legs: 0, Push: 0, Pull: 0, Core: 0, Other: 0 };
+  const groupOf = name => {
+    const p = (guides[name]?.primary || []).join(" ").toLowerCase();
+    if (/quad|glute|hamstring|calv|adduct|leg/.test(p)) return "Legs";
+    if (/abdomin|oblique|core|transverse|rotation|pelvic/.test(p)) return "Core";
+    if (/lat|back|rhomboid|trap|rear|bicep|pull|row/.test(p)) return "Pull";
+    if (/pec|chest|delt|tricep|shoulder|press/.test(p)) return "Push";
+    if (/cardio|full-body|power/.test(p)) return "Other";
+    return "Other";
+  };
+  const acc = (key, name) => {
+    const v = state.week.data[key]; if (!v) return;
+    const g = groupOf(name);
+    if (v.sets?.length) grp[g] += v.sets.filter(s => s.w !== "" || s.r !== "").length;
+    else if (v.done) grp[g] += 1;
+  };
+  plans.forEach((day, d) => day.items.forEach((it, i) => acc(k(d, i), it[0])));
+  Object.entries(state.week.extra || {}).forEach(([d, list]) => list.forEach(x => acc("x" + x.id, x.name)));
+  return grp;
+}
 function dayDone(d, w = state.week) {
-  return plans[d].items.every((_, i) => w.data[k(d, i)]?.done) &&
+  return planFor(w)[d].items.every((_, i) => w.data[k(d, i)]?.done) &&
     (w.extra?.[d] || []).every(x => w.data["x" + x.id]?.done);
 }
 /* double progression: all sets hit target reps at ≤RPE 8.5 → bump weight; else repeat */
@@ -286,13 +335,13 @@ function sparkline(vals) {
 
 function weekDone(w) {
   let n = 0;
-  plans.forEach((day, d) => day.items.forEach((_, i) => { if (w.data[k(d, i)]?.done) n++; }));
+  planFor(w).forEach((day, d) => day.items.forEach((_, i) => { if (w.data[k(d, i)]?.done) n++; }));
   Object.values(w.extra || {}).forEach(list => list.forEach(x => { if (w.data["x" + x.id]?.done) n++; }));
   return n;
 }
 function weekCount(w) {
   let n = 0;
-  plans.forEach(day => { n += day.items.length; });
+  planFor(w).forEach(day => { n += day.items.length; });
   Object.values(w.extra || {}).forEach(list => { n += list.length; });
   return n;
 }
@@ -305,8 +354,9 @@ function renderProgress() {
   for (let i = hist.length - 1; i >= 0; i--) { if (weekDone(hist[i]) === weekCount(hist[i])) streak++; else break; }
   const curVol = weekVolume(state.week), lastVol = hist.length ? weekVolume(hist[hist.length - 1]) : 0;
 
-  let out = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center">
-      <h2>Progress</h2><button class="how-btn" onclick="shareCard()">Share PNG</button></div>
+  let out = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h2>Progress</h2><div style="display:flex;gap:6px"><button class="how-btn" onclick="deload()">Deload −10%</button>
+      <button class="how-btn" onclick="shareCard()">Share PNG</button></div></div>
     <div class="stat-grid">
       <div class="stat"><b>${done}/${total}</b><span>this week</span></div>
       <div class="stat"><b>${hist.length}</b><span>weeks logged</span></div>
@@ -344,13 +394,23 @@ function renderProgress() {
   }
   out += `</div><div class="small" style="margin-top:2px">Columns: oldest → this week. Green = trained.</div>`;
 
+  const cov = muscleCoverage(), cmax = Math.max(1, ...Object.values(cov));
+  out += `<h3>Muscle coverage — sets this week</h3>` +
+    Object.entries(cov).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([g, v]) =>
+      `<div class="wk-row"><span style="min-width:50px">${g}</span>
+      <div class="progress" style="flex:1;margin:0"><div class="bar" style="width:${v / cmax * 100}%"></div></div>
+      <span class="muted" style="min-width:30px;text-align:right">${v}</span></div>`).join("");
+  if (!Object.values(cov).some(v => v > 0)) out += `<p class="muted">Log sets to see coverage.</p>`;
+
   out += `<h3>Lifts over time</h3>`;
   Object.keys(guides).forEach(name => {
     const e = entriesFor(name), s = statsFor(name);
     if (!s.count) return;
     const weights = e.map(x => x.weight).filter(w => w != null);
+    const goal = state.settings.goals?.[name];
     out += `<div class="prog-row"><div style="flex:1"><strong>${esc(name)}</strong>
-      <div class="small">${s.best != null ? `PR ${s.best} kg · ` : ""}${s.e1rm ? `e1RM ~${s.e1rm} kg · ` : ""}${s.count} session${s.count > 1 ? "s" : ""} logged${s.stall ? ` · <b class="warn">stalled 3+ wks — try −10% deload</b>` : ""}</div></div>
+      <div class="small">${s.best != null ? `PR ${s.best} kg · ` : ""}${s.e1rm ? `e1RM ~${s.e1rm} kg · ` : ""}${s.count} session${s.count > 1 ? "s" : ""} logged${s.stall ? ` · <b class="warn">stalled 3+ wks — try −10% deload</b>` : ""}
+      <br><span class="goal-link" data-goal="${esc(name)}">${goal ? `Goal ${goal} kg — ${s.best ? Math.min(100, Math.round(s.best / goal * 100)) : 0}%` : "+ set a goal"}</span></div></div>
       ${BODYWEIGHT.has(name) ? `<span class="muted">bodyweight</span>` : sparkline(weights)}</div>`;
   });
   if (!Object.keys(guides).some(n => statsFor(n).count))
@@ -394,6 +454,7 @@ function openGuide(name) {
       ${g.primary.map(m => `<span class="tag pri">Primary: ${esc(m)}</span>`).join("")}
       ${g.secondary.map(m => `<span class="tag">Secondary: ${esc(m)}</span>`).join("")}</div>
     <h3>Step-by-Step</h3><ol class="step-list">${g.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
+    ${(() => { const e1 = statsFor(name).e1rm; return e1 ? `<h3>Estimated Rep Maxes</h3><div class="tag-row">${[1, 3, 5, 8, 10].map(r => `<span class="tag">${r}RM ~${rnd25(e1 / (1 + r / 30))} kg</span>`).join("")}</div>` : ""; })()}
     <h3>Breathing</h3><div class="callout">${esc(g.breathing)}</div>
     <h3>Common Mistakes &amp; Fixes</h3>
     ${g.mistakes.map(m => `<div class="mistake-item"><strong>Mistake:</strong> ${esc(m[0])}<br><strong>Fix:</strong> ${esc(m[1])}</div>`).join("")}
@@ -525,6 +586,16 @@ document.addEventListener("click", e => {
   if (vp) { const v = state.week.data[vp.dataset.vplay]; if (v?.voice) new Audio(v.voice).play(); return; }
   const vd = e.target.closest("[data-vdel]");
   if (vd) { delete state.week.data[vd.dataset.vdel]?.voice; save(); render(); return; }
+  const gl = e.target.closest("[data-goal]");
+  if (gl) {
+    const cur = state.settings.goals?.[gl.dataset.goal];
+    const v = prompt(`Goal weight (kg) for ${gl.dataset.goal}:`, cur ?? "");
+    if (v !== null) {
+      (state.settings.goals = state.settings.goals || {})[gl.dataset.goal] = parseFloat(v) || undefined;
+      save(); render();
+    }
+    return;
+  }
   const g = e.target.closest("[data-guide]");
   if (g) openGuide(g.dataset.guide);
 });
@@ -569,9 +640,12 @@ document.addEventListener("change", e => {
   const sw = e.target.closest("[data-setw],[data-setr]");
   if (sw) {
     const [key, i] = (sw.dataset.setw || sw.dataset.setr).split(":");
+    const name = nameFor(key), before = statsFor(name).best;
     const v = ensureSets(key, targetFor(key));
     if (v.sets[+i]) v.sets[+i][sw.dataset.setw != null ? "w" : "r"] = sw.value;
     save();
+    const after = statsFor(name).best;
+    if (after != null && after > (before || 0)) toast(`New PR — ${name} ${after} kg`);
   }
 });
 document.addEventListener("input", e => {
@@ -627,13 +701,14 @@ function exportJSON() {
 function exportCSV() {
   const rows = [["week_start", "day", "exercise", "target", "done", "weight_kg", "notes"]];
   allWeeks().forEach(w => {
-    plans.forEach((day, d) => day.items.forEach((it, i) => {
+    const pl = planFor(w);
+    pl.forEach((day, d) => day.items.forEach((it, i) => {
       const v = w.data[k(d, i)];
       if (v) rows.push([w.start, day.title.split(" ·")[0], it[0], it[1], v.done ? 1 : 0, v.weight ?? "", (v.notes || "").replace(/"/g, '""')]);
     }));
     Object.entries(w.extra || {}).forEach(([d, list]) => list.forEach(x => {
       const v = w.data["x" + x.id];
-      if (v) rows.push([w.start, plans[d].title.split(" ·")[0], x.name, x.target || "", v.done ? 1 : 0, v.weight ?? "", (v.notes || "").replace(/"/g, '""')]);
+      if (v) rows.push([w.start, pl[d].title.split(" ·")[0], x.name, x.target || "", v.done ? 1 : 0, v.weight ?? "", (v.notes || "").replace(/"/g, '""')]);
     }));
   });
   const csv = rows.map(r => r.map(c => /[",\n]/.test(String(c)) ? `"${c}"` : c).join(",")).join("\n");
@@ -661,9 +736,28 @@ function importJSON(file) {
 function finishWeek() {
   const { done, total } = weekTotals();
   if (done && !confirm(`Archive this week (${done}/${total} done) and start a fresh week?`)) return;
-  if (done) state.history.push({ start: state.week.start, end: iso(new Date()), data: state.week.data, meta: state.week.meta, extra: state.week.extra, dayNotes: state.week.dayNotes, links: state.week.links });
+  if (done) state.history.push({ start: state.week.start, end: iso(new Date()), data: state.week.data, meta: state.week.meta, extra: state.week.extra, dayNotes: state.week.dayNotes, links: state.week.links, plan: state.week.plan || loadedProgram });
   state.week = { start: iso(new Date()), data: {}, meta: { dates: {}, sessions: {} }, extra: {}, dayNotes: {}, links: {} };
   save(); render();
+}
+/* seed this week at 90% of last session's weights (deload) */
+function deload() {
+  if (!confirm("Seed this week at 90% of your last logged weights?")) return;
+  let n = 0;
+  plans.forEach((day, d) => day.items.forEach((it, i) => {
+    const s = statsFor(it[0]);
+    if (s.last?.sets?.length) {
+      const v = state.week.data[k(d, i)] || (state.week.data[k(d, i)] = {});
+      v.sets = s.last.sets.map(x => ({ w: rnd25((+x.w || 0) * 0.9) || x.w, r: "", rpe: x.rpe }));
+      n++;
+    } else if (s.last?.weight != null) {
+      const v = state.week.data[k(d, i)] || (state.week.data[k(d, i)] = {});
+      v.sets = [{ w: rnd25(s.last.weight * 0.9), r: "" }];
+      n++;
+    }
+  }));
+  save(); render();
+  toast(n ? `Deload seeded for ${n} lifts at 90%` : "No prior weights to deload from");
 }
 function setSetting(f, v) {
   state.settings[f] = f === "rest" ? +v : !!v;
@@ -790,9 +884,12 @@ function woLogSet() {
   if (w === "" && r === "") return;
   const v = ensureSets(it.key, it.target);
   v.sets = v.sets.filter(s => s.w !== "" || s.r !== "");
+  const before = statsFor(it.name).best;
   v.sets.push({ w, r });
+  const after = statsFor(it.name).best || Math.max(before || 0, parseFloat(w) || 0);
   const t = parseTarget(it.target);
   const nSets = v.sets.length;
+  if (after > (before || 0)) toast(`New PR — ${it.name} ${after} kg`);
   if (navigator.vibrate) navigator.vibrate(15);
   if (t && nSets >= t.sets) {
     v.done = true;
@@ -857,8 +954,14 @@ document.getElementById("rest-sel").value = String(state.settings.rest);
 document.getElementById("autorest").checked = !!state.settings.autoRest;
 document.getElementById("wakelock").checked = state.settings.wakeLock !== false;
 document.getElementById("oled").checked = !!state.settings.oled;
+document.getElementById("prog-sel").value = state.settings.program || "full";
 document.body.classList.toggle("oled", !!state.settings.oled);
+applyProgram();
 resetTimer();
 render();
+if (!(typeof matchMedia === "function" && matchMedia("(display-mode: standalone)").matches) && !localStorage.getItem("a2hsDismissed")) {
+  const b = document.getElementById("a2hs");
+  if (b) b.hidden = false;
+}
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
   navigator.serviceWorker.register("./sw.js").catch(() => {});

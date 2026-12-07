@@ -9,8 +9,8 @@ const ctx = {
     addEventListener() {}, createElement: () => el(), body: { style: {}, classList: { toggle() {} }, contains: () => false }, hidden: true },
   localStorage: { _s: {}, getItem(k) { return this._s[k] ?? null; }, setItem(k, v) { this._s[k] = v; } },
   navigator: {}, window: {}, alert() {}, confirm: () => true, console, Audio: function(){ return {play(){}}; },
-  setInterval: () => 0, clearInterval() {}, setTimeout: f => 0, URL: { createObjectURL: () => "", revokeObjectURL() {} },
-  requestAnimationFrame: () => 0, cancelAnimationFrame() {},
+  setInterval: () => 0, clearInterval() {}, setTimeout: f => 0, clearTimeout() {}, URL: { createObjectURL: () => "", revokeObjectURL() {} },
+  matchMedia: () => ({ matches: false }),requestAnimationFrame: () => 0, cancelAnimationFrame() {},
   FileReader: function () {}, Blob: function () {}, Date, Math, JSON, Object, Array, Set, String, Number, parseFloat, isNaN,
 };
 ctx.globalThis = ctx;
@@ -49,6 +49,22 @@ finishWeek();
 if(!state.history[0].dayNotes||!state.history[0].extra)throw Error('archive fields');
 render();currentTab='prog';render();
 exportCSV();exportJSON();
-console.log('SMOKE OK');`;
+  /* program switch */
+  switchProgram('str');
+  if(plans[0].items[0][0]!=='Barbell back squat')throw Error('program '+plans[0].items[0][0]);
+  if(planFor(state.week)!==plansAlt)throw Error('planFor');
+  render();
+  /* coverage */
+  state.week.data['0-0']={sets:[{w:'100',r:'6'}],done:true};
+  const cov=muscleCoverage();if(cov.Legs<1)throw Error('cov '+JSON.stringify(cov));
+  /* deload */
+  deload();
+  if(!state.week.data['0-0'].sets[0].w||+state.week.data['0-0'].sets[0].w>=100)throw Error('deload');
+  /* goals */
+  state.settings.goals={'Barbell back squat':120};
+  currentTab='prog';render();
+  if(!document.getElementById('workout').innerHTML.includes('data-goal'))throw Error('goal');
+  switchProgram('full');
+  console.log('SMOKE OK');`;
 vm.createContext(ctx);
 vm.runInContext(code, ctx);

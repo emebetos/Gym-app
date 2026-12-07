@@ -275,3 +275,16 @@ Object.assign(guides, {
   alternative: "Medicine Ball Rotational Throw (into a wall) or Pallof Press."
 }
 });
+
+/* Alternate program: strength + power focus (same 3-day slot) */
+const plansAlt = [
+  { title: "Monday · Heavy Lower + Pull", focus: "Max strength in the big lifts", items: [
+    ["Barbell back squat", "4 × 6"], ["Barbell deadlift", "3 × 5"], ["Pull-up", "3 × 6"],
+    ["Bent-over barbell row", "4 × 8"], ["Pallof press", "2 × 12 each side"], ["Farmer's carry", "3 × 30 sec"]] },
+  { title: "Wednesday · Heavy Upper", focus: "Pressing strength and pulling volume", items: [
+    ["Barbell bench press", "4 × 6"], ["Overhead press", "3 × 8"], ["Lat pulldown", "4 × 8"],
+    ["Bulgarian split squat", "3 × 8 each leg"], ["Dip", "3 × 8"], ["Dead bug", "2 × 10 each side"]] },
+  { title: "Friday · Power + Conditioning", focus: "Explosive output and work capacity", items: [
+    ["Kettlebell swing", "5 × 10"], ["Box jump", "5 × 5"], ["Medicine ball slam", "5 × 6"],
+    ["Incline dumbbell press", "3 × 8"], ["Chest-supported row", "3 × 10"], ["Jump squat", "3 × 5"]] }
+];

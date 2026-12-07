@@ -94,6 +94,12 @@ textarea.daynote{width:100%;background:var(--panel2);border:1px solid var(--line
 @keyframes pulse{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 3px var(--accent)}}
 /* OLED */
 body.oled{--bg:#000;--panel:#0a0e14;--panel2:#05080d;--line:#1c2735}
+/* toast + install banner + goal link */
+.toast{position:fixed;left:50%;transform:translateX(-50%) translateY(20px);bottom:calc(20px + env(safe-area-inset-bottom));background:var(--accent);color:#092015;font-weight:700;padding:12px 18px;border-radius:99px;opacity:0;transition:all .3s;z-index:30;pointer-events:none;font-size:14px}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.a2hs{background:#102920;border:1px solid #2e6b50;border-radius:12px;padding:10px 12px;margin:10px 0;display:flex;align-items:center;gap:10px;font-size:13px}
+.a2hs button{margin-left:auto;padding:5px 10px;font-size:12px}
+.goal-link{cursor:pointer;color:var(--accent);font-size:11px;text-decoration:underline dotted}
 
 /* Library View */
 .lib-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-top:1px solid var(--line);cursor:pointer}
@@ -126,6 +132,11 @@ body.oled{--bg:#000;--panel:#0a0e14;--panel2:#05080d;--line:#1c2735}
     <div class="sub">3-day full-body plan · Athletic development · <span id="weeklabel"></span></div>
   </div>
 </header>
+
+<div class="a2hs" id="a2hs" hidden>
+  <span>Install for offline use: Share → <b>Add to Home Screen</b></span>
+  <button onclick="localStorage.setItem('a2hsDismissed','1');this.parentElement.hidden=true">Got it</button>
+</div>
 
 <div class="card">
   <div style="display:flex;justify-content:space-between;gap:10px"><strong>Weekly progress</strong><strong id="count">0 / 19</strong></div>
@@ -163,6 +174,11 @@ body.oled{--bg:#000;--panel:#0a0e14;--panel2:#05080d;--line:#1c2735}
 <section class="card">
   <h2>Week &amp; settings</h2>
   <div class="set-row" style="border:0">
+    <label>Program
+      <select id="prog-sel" style="width:auto" onchange="switchProgram(this.value)">
+        <option value="full">Full-body 3-day</option>
+        <option value="str">Strength &amp; power</option>
+      </select></label>
     <label>Default rest
       <select id="rest-sel" style="width:auto" onchange="setSetting('rest',this.value);resetTimer()">
         <option value="60">60 sec</option>
